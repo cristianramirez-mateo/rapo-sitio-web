@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+<meta name="theme-color" content="#26215C" />
+<title>Rapo Runner — Mobile Test</title>
+<style>
+  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#26215C;touch-action:none;font-family:Arial,Helvetica,sans-serif}
+  #wrap{position:fixed;inset:0;display:grid;place-items:center;background:#26215C}
+  canvas{display:block;background:#FAEEDA;max-width:100vw;max-height:100vh;box-shadow:0 0 0 2px rgba(255,255,255,.08)}
+  #rotate{position:fixed;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:28px;background:#FAEEDA;color:#26215C;z-index:10;font-size:22px;font-weight:700}
+  #rotate span{display:block;color:#D85A30;margin-top:10px;font-size:16px;font-weight:600}
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="game" width="1280" height="720"></canvas></div>
+<div id="rotate">Girá el celular para jugar en horizontal<span>RAPO RUNNER · RAPO CREATIVE</span></div>
+<script>
+(() => {
+  'use strict';
+  const C={cream:'#FAEEDA',coral:'#D85A30',violet:'#26215C',graphite:'#2C2C2A',white:'#FFFFFF'};
+  const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+  const rotate=document.getElementById('rotate');
+  const W=1280,H=720,GROUND=590,PX=175,PW=58,PH=76,GRAV=1900,JUMP=-760;
+  let state='menu',py=GROUND-PH,vy=0,speed=360,dist=0,bonus=0,best=Number(localStorage.getItem('rapo_best')||0);
+  let obsT=.75,colT=1.5,adScroll=0,roadScroll=0,last=performance.now(),obstacles=[],items=[];
+  const ads=[
+    {x:70,t:'RAPO CREATIVE',s:'Contenido que vende'},
+    {x:410,t:'DISEÑO WEB',s:'Tu marca, online'},
+    {x:760,t:'REDES SOCIALES',s:'Estrategia + contenido'},
+    {x:1110,t:'BRANDING',s:'Que te reconozcan'},
+    {x:1450,t:'RAPO CREATIVE',s:'Rosario · Argentina'}
+  ];
+  function fit(){
+    const ratio=W/H, vw=innerWidth, vh=innerHeight;
+    if(vw/vh>ratio){canvas.style.height=vh+'px';canvas.style.width=(vh*ratio)+'px'}else{canvas.style.width=vw+'px';canvas.style.height=(vw/ratio)+'px'}
+    rotate.style.display=(vh>vw*1.08)?'flex':'none';
+  }
+  addEventListener('resize',fit); fit();
+  const rnd=(a,b)=>a+Math.random()*(b-a);
+  const score=()=>Math.floor(dist)+bonus;
+  function start(){state='playing';py=GROUND-PH;vy=0;speed=360;dist=0;bonus=0;obsT=.8;colT=1.25;obstacles=[];items=[]}
+  function jump(){if(py>=GROUND-PH-2)vy=JUMP}
+  async function primary(){
+    try{if(document.fullscreenElement==null && document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen()}catch(e){}
+    try{if(screen.orientation?.lock) await screen.orientation.lock('landscape')}catch(e){}
+    if(state==='menu'||state==='over')start();else jump();
+  }
+  canvas.addEventListener('pointerdown',e=>{e.preventDefault();primary()},{passive:false});
+  addEventListener('keydown',e=>{if(e.code==='Space'||e.code==='ArrowUp'){e.preventDefault();primary()} if(e.code==='KeyR'&&state==='over')start()});
+  function spawnObstacle(){const k=Math.floor(Math.random()*3);let w=48,h=62;if(k===1){w=72;h=48}else if(k===2){w=42;h=88}obstacles.push({x:W+70,w,h,k})}
+  function spawnItem(){const hs=[GROUND-125,GROUND-185,GROUND-245];items.push({x:W+90,y:hs[Math.floor(Math.random()*hs.length)],r:22,got:false})}
+  function intersects(a,b){return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y}
+  function update(dt){
+    if(state!=='playing'){adScroll=(adScroll+dt*28)%1740;return}
+    vy+=GRAV*dt;py+=vy*dt;if(py>GROUND-PH){py=GROUND-PH;vy=0}
+    speed=Math.min(690,360+dist*.34);dist+=dt*(speed/95);roadScroll=(roadScroll+speed*dt)%90;adScroll=(adScroll+speed*.16*dt)%1740;
+    obsT-=dt;if(obsT<=0){spawnObstacle();obsT=rnd(1.15,1.8)*Math.max(.70,430/speed)}
+    colT-=dt;if(colT<=0){spawnItem();colT=rnd(1.55,2.55)}
+    obstacles.forEach(o=>o.x-=speed*dt);items.forEach(i=>i.x-=speed*dt);obstacles=obstacles.filter(o=>o.x+o.w>-40);items=items.filter(i=>i.x>-60&&!i.got);
+    const p={x:PX+7,y:py+7,w:PW-14,h:PH-8};
+    for(const o of obstacles){if(intersects(p,{x:o.x,y:GROUND-o.h,w:o.w,h:o.h})){state='over';best=Math.max(best,score());localStorage.setItem('rapo_best',best);break}}
+    if(state==='playing')for(const i of items){if(!i.got&&intersects(p,{x:i.x-i.r,y:i.y-i.r,w:i.r*2,h:i.r*2})){i.got=true;bonus+=25}}
+  }
+  function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(x,y,w,h)}
+  function text(t,x,y,sz,c,bold=true,align='left'){ctx.fillStyle=c;ctx.font=`${bold?'700':'500'} ${sz}px Arial`;ctx.textAlign=align;ctx.textBaseline='alphabetic';ctx.fillText(t,x,y)}
+  function circle(x,y,r,c){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=c;ctx.fill()}
+  function draw(){
+    rect(0,0,W,H,C.cream); circle(1060,120,54,C.coral);
+    for(let i=0;i<12;i++){let x=i*125-((adScroll*.22)%125),h=55+((i*31)%105);ctx.globalAlpha=.10;rect(x,430-h,90,h,C.violet);ctx.globalAlpha=1}
+    ctx.strokeStyle='rgba(44,44,42,.32)';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(42,54);ctx.lineTo(1238,54);ctx.stroke();text('RAPO CREATIVE / RUNNER 02',44,42,18,C.graphite);
+    for(const a of ads){let x=a.x-adScroll;while(x<-280)x+=1740;while(x>W+300)x-=1740;let y=245;rect(x+121,y+118,8,150,C.graphite);rect(x,y,250,118,C.violet);rect(x+12,y+12,8,94,C.coral);text(a.t,x+34,y+47,22,C.white);text(a.s,x+34,y+80,16,C.cream,false)}
+    rect(0,GROUND,W,H-GROUND,C.graphite);rect(0,GROUND-9,W,9,C.coral);for(let i=0;i<18;i++)rect(i*90-roadScroll,655,48,5,C.cream);
+    for(const i of items){circle(i.x,i.y,i.r,C.coral);circle(i.x,i.y,i.r-5,C.cream);text('R',i.x,i.y+10,27,C.violet,true,'center')}
+    for(const o of obstacles){const y=GROUND-o.h;rect(o.x,y,o.w,o.h,C.violet);rect(o.x+7,y+8,Math.max(6,o.w-14),7,C.coral);text(o.k===0?'AD':o.k===1?'WEB':'#',o.x+o.w/2,y+o.h*.68,o.k===2?26:16,C.cream,true,'center')}
+    rect(PX,py,PW,PH,C.coral);rect(PX+8,py+8,PW-16,8,C.cream);text('R',PX+PW/2,py+55,38,C.white,true,'center');
+    if(state==='playing'&&py>=GROUND-PH-3){const ph=Math.floor(performance.now()/120)%2;rect(PX+9,py+PH,13,ph?8:13,C.violet);rect(PX+36,py+PH,13,ph?13:8,C.violet)}
+    if(state==='playing'||state==='over'){rect(980,78,258,76,'rgba(250,238,218,.94)');text('PUNTOS',1000,106,17,C.graphite);text(String(score()),1000,143,34,C.violet);text('+25 por cada R',1100,138,14,C.coral)}
+    if(state==='playing'){circle(1160,615,54,C.coral);circle(1160,615,45,C.cream);text('↑',1160,629,42,C.violet,true,'center');text('SALTAR',1160,692,14,C.cream,true,'center')}
+    if(state==='menu'){
+      rect(0,0,W,H,'rgba(250,238,218,.74)');rect(115,125,660,345,C.cream);rect(115,125,14,345,C.coral);text('RAPO',165,232,94,C.violet);text('RUNNER',165,322,94,C.coral);text('Corré. Saltá. Hacé crecer la marca.',170,370,23,C.graphite,false);text('Android: TOCÁ LA PANTALLA',170,418,18,C.graphite,false);rect(165,500,310,62,C.coral);text('JUGAR  →',320,542,27,C.white,true,'center');text('RAPO CREATIVE · Marketing digital',165,610,18,C.violet)
+    }
+    if(state==='over'){
+      rect(0,0,W,H,'rgba(44,44,42,.42)');rect(360,170,560,350,C.cream);rect(360,170,560,12,C.coral);text('FIN DE LA CARRERA',640,254,42,C.violet,true,'center');text('Puntaje: '+score(),640,326,31,C.graphite,true,'center');text('Mejor: '+best,640,370,23,C.coral,true,'center');rect(475,415,330,62,C.violet);text('VOLVER A JUGAR',640,456,23,C.white,true,'center');text('Tocá la pantalla',640,500,16,C.graphite,false,'center')
+    }
+  }
+  function loop(now){let dt=Math.min(.033,(now-last)/1000);last=now;update(dt);draw();requestAnimationFrame(loop)}
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
